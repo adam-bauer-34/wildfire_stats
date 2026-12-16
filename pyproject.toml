@@ -6,5 +6,8 @@ build-backend = "setuptools.build_meta"
 name = "wildfire-stats"
 version = "0.1.0"
 
+[project.scripts]
+fit-mtbs-dataset = "wildfire_stats.main:fit_mtbs_dataset_entry"
+
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -34,6 +34,7 @@ mtbs_region: all            # conus | ak | all (all = CONUS + AK). HI and PR are
                             # Chosen by the FIRE_ID state prefix; unselected fires are never read.
 
 # --- land-cover classification
+evt_year: 2025               # LANDFIRE EVT version used by fit-mtbs-dataset (data/evt/<year>/Tif/LF<year>_EVT_{CONUS,AK}.tif)
 modis_nodata: 255
 modis_water_class: 17
 refined_base_biomes:

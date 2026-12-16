@@ -1,0 +1,35 @@
+# Corrected nonstationary MLE (wildfire_stats.fitting.nonstationary), used by
+# `fit-mtbs-dataset`. See docs/nonstationary_fitting_methods.md.
+#
+# Each parameter is theta(t) = g(a + b*t), with t = (year - year_center) / trend_unit_years
+# and g the link for that parameter (alpha = 1 + exp(eta); lambda, sigma, k, beta = exp(eta);
+# mu, xi = eta). The search box below is on the link scale (a, b), not on theta.
+#
+# The notebook path (fits.analyze_time_varying_mle) does not read this file; it
+# still uses dist_bounds_param_clips.yaml.
+
+# Intercept a: g^{-1}(static wfpl estimate) +/- this half-width.
+# For log links 3.0 lets the parameter move by a factor e^3 ~ 20 either way.
+intercept_halfwidth:
+  alpha: 3.0     # on log(alpha - 1)
+  lambda: 3.0    # on log(lambda)
+  sigma: 3.0     # on log(sigma)
+  k: 3.0         # on log(k)
+  beta: 3.0      # on log(beta)
+  mu: 5.0        # lognormal mu, identity link (log-km^2 units)
+  xi: 1.5        # GPD shape, identity link
+
+# Slope b per trend unit (decade), on the link scale. For log links +/-1 is a
+# factor of e ~ 2.7 per decade.
+slope_bounds: [-1.0, 1.0]
+
+# Natural-scale values used as the intercept centre when a family's static wfpl
+# estimate is missing or outside the parameter's valid range.
+fallback_values:
+  power_law:             {alpha: 2.0}
+  exponential:           {lambda: 0.01}
+  truncated_power_law:   {alpha: 1.5, lambda: 0.001}
+  lognormal:             {mu: 1.0, sigma: 2.0}
+  stretched_exponential: {lambda: 0.05, beta: 0.5}
+  weibull:               {k: 0.5, lambda: 20.0}
+  generalized_pareto:    {xi: 0.5, sigma: 20.0}

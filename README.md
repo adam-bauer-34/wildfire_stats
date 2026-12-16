@@ -28,6 +28,26 @@ The repo contains an environment.yml file (or requirements.txt). Run the followi
 
 Most of the analysis is shown in the notebooks folder, with all functions defined in utils. Some cells in notebooks take a long time to run, so I added lines saving them into the data folder, that way you only have to run them once. The saved geodataframes are too big to be pushed to git.
 
+### Fitting MTBS by land-cover group (command line)
+
+`fit-mtbs-dataset` classifies every MTBS fire with LANDFIRE EVT or static MODIS land cover, groups the fires, and in each group with enough fires fits a stationary and a nonstationary (time-trending) version of every distribution:
+
+```
+python -m wildfire_stats.main fit-mtbs-dataset --classification EVT --grouping lifeform
+fit-mtbs-dataset --classification MODIS --grouping igbp --min_fire_size 4 --no-save_output   # after `pip install -e .`
+```
+
+| option | meaning |
+|---|---|
+| `--classification` | `EVT` (default) or `MODIS` |
+| `--grouping` | EVT: `physiognomy` (default), `vegname`, `lifeform`; MODIS: `igbp` |
+| `--min_fire_size` | km²; minimum fire size and xmin of every fit (default `min_fire` in `config/default_assumptions.yaml`) |
+| `--min_fire_count` | fit a group only if it has at least this many fires (default 100) |
+| `--save_output` / `--no-save_output` | write results to `data/output/fits/` (default) or print a summary |
+| `--r_boot`, `--n_jobs`, `--reclassify` | bootstrap replicates (use 2 for a quick test), groups fit in parallel, rebuild the classification cache |
+
+The first run for each classification is slow: it classifies all MTBS fires and caches the result in `data/logged_output/mtbs_<region>_classified_<evt2025|modis_static>_allfires.csv`. Each run writes `<stem>.csv` (one row per group × distribution × model, with parameters, standard errors, 95% CIs, per-decade trends and 0/1 significance flags, log-likelihood, AIC/BIC, Δloglik and a likelihood-ratio test), `<stem>.json` (settings) and `<stem>.pkl` (raw fits). The nonstationary fitter (`wildfire_stats.fitting.nonstationary`) fixes several problems in the notebook version; see `docs/nonstationary_fitting_methods.md`.
+
 ### Directory Structure
 
 - data: After running slow code blocks in the notebooks folder, geodataframes, results dictionaries, and figures will save to this directory.

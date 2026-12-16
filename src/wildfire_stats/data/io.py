@@ -51,7 +51,9 @@ def _find_gfa_shapefiles(folder):
     return dict(sorted(found.items()))
 
 
-def load_shapefile(shp_path, projection, area_col=None, equal_area_crs=None, where=None):
+def load_shapefile(
+    shp_path, projection, area_col=None, equal_area_crs=None, where=None
+):
     """Load a vector file, set its CRS, reproject to equal-area, and optionally compute area.
 
     Args:
@@ -67,7 +69,11 @@ def load_shapefile(shp_path, projection, area_col=None, equal_area_crs=None, whe
         GeoDataFrame: Reprojected to the equal-area CRS with optional area column.
     """
     equal_area_crs = resolve(equal_area_crs, "equal_area_crs")
-    gdf = gpd.read_file(shp_path) if where is None else gpd.read_file(shp_path, where=where)
+    gdf = (
+        gpd.read_file(shp_path)
+        if where is None
+        else gpd.read_file(shp_path, where=where)
+    )
     gdf = gdf.set_crs(projection)
     gdf = gdf.to_crs(equal_area_crs)
 
@@ -113,7 +119,9 @@ def minfire_tag(min_fire=None):
     return "minfire" + f"{value:g}".replace(".", "p")
 
 
-def load_mtbs(path, area_col="AREA_SQKM", crs=None, max_year=None, year_col="YEAR", region=None):
+def load_mtbs(
+    path, area_col="AREA_SQKM", crs=None, max_year=None, year_col="YEAR", region=None
+):
     """Load MTBS burn-area boundaries in the equal-area CRS.
 
     The file's CRS is overridden with ``mtbs_crs`` before reprojecting. With the
@@ -130,7 +138,10 @@ def load_mtbs(path, area_col="AREA_SQKM", crs=None, max_year=None, year_col="YEA
     """
     region = _resolve_mtbs_region(region)
     gdf = load_shapefile(
-        path, resolve(crs, "mtbs_crs"), area_col=area_col, where=mtbs_region_where(region)
+        path,
+        resolve(crs, "mtbs_crs"),
+        area_col=area_col,
+        where=mtbs_region_where(region),
     )
     gdf = cap_mtbs_years(gdf, year_col=year_col, max_year=max_year)
     gdf.attrs["mtbs_region"] = region

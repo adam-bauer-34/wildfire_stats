@@ -80,6 +80,7 @@ def analyze_time_varying_mle(
     verbose: bool = True,
     prior_weight=None,
     restrict_to_fitted: bool = False,
+    primary_map: dict | None = None,
 ) -> dict:
     """Time-varying MLE using global Differential Evolution optimization.
 
@@ -112,6 +113,10 @@ def analyze_time_varying_mle(
         prior_weight: Strength of weak prior toward static parameters.
         restrict_to_fitted: Drop groups missing from ``overall_results`` *before*
             centring years (notebook 7 behaviour).
+        primary_map: group -> primary distribution (default ``primary_distribution``
+            in the yaml). A group's primary is always fitted, even if its static
+            Δloglik exceeds ``llhr_cutoff``, so ``summarize_fits(include="primary")``
+            has a row for it. Groups not in the map are unaffected.
 
     DE bounds and parameter clips come from ``config/dist_bounds_param_clips.yaml``;
     optimizer settings from ``config/diff_evo.yaml``.
@@ -128,6 +133,7 @@ def analyze_time_varying_mle(
     R_boot = resolve(R_boot, "timevary_R_boot")
     min_total = resolve(min_total, "min_fires")
     prior_weight = resolve(prior_weight, "prior_weight")
+    primary_map = resolve(primary_map, "primary_distribution")
     trend_unit_years = resolve(None, "trend_unit_years")
     seed = resolve(None, "random_seed")
 
@@ -182,7 +188,9 @@ def analyze_time_varying_mle(
         params_df: pd.DataFrame = res["params"]
         llhr: pd.DataFrame = res["likelihood_matrix"]
 
-        # Filter candidate distributions by availability, reductions, and Δloglik
+        # Filter candidate distributions by availability, reductions, and Δloglik.
+        # The group's primary distribution is exempt from the Δloglik cutoff.
+        primary = primary_map.get(group)
         candidates: list[str] = []
         for dist, row in params_df.iterrows():
             if dist not in dist_logpdfs:
@@ -190,7 +198,13 @@ def analyze_time_varying_mle(
             if isinstance(row.get("reduces_to"), str):
                 continue
             if dist in llhr.index and llhr.loc[dist].min() > llhr_cutoff:
-                continue
+                if dist != primary:
+                    continue
+                if verbose:
+                    print(
+                        f"Keeping primary {dist} for {group} despite "
+                        f"Δloglik {llhr.loc[dist].min():.2f} > {llhr_cutoff}"
+                    )
             candidates.append(dist)
 
         if not candidates:
