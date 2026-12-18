@@ -90,9 +90,23 @@ def test_prepare_groups_filters_size_label_and_count():
     assert "Herb" in skipped
 
 
+def test_bootstrap_subset_matches_full_fit():
+    """Fitting fewer families leaves the others' estimates and SEs unchanged."""
+    x = fake_classified().query("EVT_LF == 'Shrub'")["area_km2"].to_numpy()
+    full = mp._wfpl().summarize_parameters_bootstrap(x, R=3, xmin=6.45, random_state=0)
+    names = ["power_law", "weibull"]
+    sub = mp._wfpl().summarize_parameters_bootstrap(x, R=3, xmin=6.45, random_state=0, distributions=names)
+    cols = ["p1", "p1_se", "p2", "p2_se"]
+    pd.testing.assert_frame_equal(sub[cols], full.loc[names, cols])
+    assert "stretched_exponential" not in mp.STATIC_PARAM_NAMES
+    with pytest.raises(ValueError):
+        mp._wfpl().summarize_parameters_bootstrap(x, R=2, xmin=6.45, distributions=["gamma"])
+
+
 def test_end_to_end_writes_outputs(fast_de, monkeypatch):
     monkeypatch.setattr(mp, "load_classified_mtbs", lambda *a, **k: fake_classified())
-    monkeypatch.setattr(mp.ns, "FAMILIES", ("lognormal", "power_law"))  # keep the test fast
+    # keep the test fast; stretched_exponential is listed to check that it is skipped
+    monkeypatch.setattr(mp.ns, "FAMILIES", ("lognormal", "stretched_exponential", "power_law"))
     cli.main(["fit-mtbs-dataset", "--grouping", "lifeform", "--min_fire_size", "5",
               "--min_fire_count", "100", "--r_boot", "2"])
 
@@ -106,8 +120,10 @@ def test_end_to_end_writes_outputs(fast_de, monkeypatch):
     assert set(table["group"]) == {"Shrub", "Tree"}
     assert (table["xmin"] == 5).all()
     assert set(table["model"]) == {"stationary", "ns_both", "ns_p1", "ns_p2"}
-    # 9 static families + lognormal (3 modes) + power_law (1 mode) per group
-    assert len(table) == 2 * (9 + 3 + 1)
+    # 8 static families (no stretched exponential) + lognormal (3 modes) + power_law (1 mode) per group
+    assert len(table) == 2 * (8 + 3 + 1)
+    assert "stretched_exponential" not in set(table["distribution"])
+    assert "stretched_exponential" not in meta["settings"]["nonstationary_families"]
     ns_rows = table[table["model"] != "stationary"]
     assert set(ns_rows["p1_trend_sig"].dropna().unique()) <= {0, 1}
     assert set(ns_rows["distribution"]) == {"lognormal", "power_law"}
