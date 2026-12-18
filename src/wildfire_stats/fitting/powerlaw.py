@@ -3543,11 +3543,13 @@ def _collect_params_row(dist_obj, fit_obj):
 
 
 def summarize_parameters_bootstrap(
-    data, xmin=None, discrete=False, R=200, random_state=None
+    data, xmin=None, discrete=False, R=200, random_state=None, distributions=None
 ):
     """Return a compact parameters table with columns p1, p1_se, p2, p2_se, reduces_to.
     Also prints: "there are N points above xmin km^2".
-    - Fits all supported distributions (including *_excess) once.
+    - Fits all supported distributions (including *_excess) once, or only the
+      names in ``distributions`` if given. The bootstrap resamples do not depend
+      on which distributions are fit.
     - Bootstraps parameter SEs by refitting R resamples.
     - p1 maps to parameter1, p2 maps to parameter2 when present.
     """
@@ -3555,7 +3557,13 @@ def summarize_parameters_bootstrap(
     import pandas as pd
 
     fit = Fit(data, xmin=xmin, discrete=discrete)
-    names = sorted(list(fit.supported_distributions.keys()))
+    if distributions is None:
+        names = sorted(list(fit.supported_distributions.keys()))
+    else:
+        unknown = set(distributions) - set(fit.supported_distributions)
+        if unknown:
+            raise ValueError(f"unsupported distributions: {sorted(unknown)}")
+        names = sorted(distributions)
     dists = {n: getattr(fit, n) for n in names}
 
     # Base rows

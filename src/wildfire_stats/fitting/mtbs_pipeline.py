@@ -9,8 +9,9 @@ Steps:
    raster step runs once and works for any minimum fire size.
 2. ``prepare_groups``: keep fires >= ``min_fire_size`` and groups with >=
    ``min_fire_count`` such fires.
-3. ``fit_group``: static wfpl fits (all 9 families, bootstrap SEs) and the corrected
-   nonstationary fits (``fitting.nonstationary``, 7 families x modes).
+3. ``fit_group``: static wfpl fits (8 families, bootstrap SEs) and the corrected
+   nonstationary fits (``fitting.nonstationary``, 6 families x modes). The stretched
+   exponential is not fit (see ``EXCLUDED_FAMILIES``).
 4. ``build_results_table``: one tidy row per group x distribution x model.
 
 The statistics are explained in ``docs/nonstationary_fitting_methods.md``.
@@ -47,14 +48,19 @@ MTBS_SHAPEFILE = "S_USA.MTBS_BURN_AREA_BOUNDARY.shp"
 MTBS_KEEP_COLUMNS = ["FIRE_ID", "FIRE_NAME", "FIRE_TYPE", "year", "area_km2", "LATITUDE", "LONGITUDE"]
 EVT_ATTRIBUTE_COLUMNS = ["EVT_NAME", "EVT_LF", "EVT_PHYS", "EVT_GP_N"]
 
-# Static wfpl families and their parameter names (wfpl parameter1_name / parameter2_name).
+# Families never fit by this pipeline. The stretched exponential,
+# exp[-(lambda x)^beta], is the Weibull exp[-(x/lambda_W)^k] with beta = k and
+# lambda = 1/lambda_W: fitting both double-counts one model in the AIC weights,
+# and where the likelihood is flat the two optimizers stop at different points.
+EXCLUDED_FAMILIES = frozenset({"stretched_exponential"})
+
+# Static wfpl families fit per group and their parameter names (wfpl parameter1_name / parameter2_name).
 STATIC_PARAM_NAMES = {
     "power_law": ("alpha",),
     "exponential": ("lambda",),
     "truncated_power_law": ("alpha", "lambda"),
     "lognormal": ("mu", "sigma"),
     "lognormal_excess": ("mu", "sigma"),
-    "stretched_exponential": ("lambda", "beta"),
     "weibull": ("k", "lambda"),
     "weibull_excess": ("k", "lambda"),
     "generalized_pareto": ("xi", "sigma"),
@@ -212,11 +218,11 @@ def prepare_groups(df, group_col, min_fire_size, min_fire_count):
 
 
 def static_logliks(data, xmin) -> dict:
-    """Total tail log-likelihood of each wfpl family (as in ``likelihood_matrix_and_best``)."""
+    """Total tail log-likelihood of each ``STATIC_PARAM_NAMES`` family (as in ``likelihood_matrix_and_best``)."""
     wfpl = _wfpl()
     fit = wfpl.Fit(data, xmin=xmin)
     totals = {}
-    for name in sorted(fit.supported_distributions):
+    for name in sorted(STATIC_PARAM_NAMES):
         try:
             totals[name] = float(np.sum(getattr(fit, name).loglikelihoods(fit.data)))
         except Exception:
@@ -231,11 +237,15 @@ def fit_group(task: dict) -> dict:
     xmin, seed = task["xmin"], task["seed"]
     t0 = time.time()
     print(f"[{group}] n={len(x)}: static fits (R={task['r_boot_static']})", flush=True)
-    params = wfpl.summarize_parameters_bootstrap(x, R=task["r_boot_static"], xmin=xmin, random_state=seed)
+    params = wfpl.summarize_parameters_bootstrap(x, R=task["r_boot_static"], xmin=xmin, random_state=seed,
+                                                 distributions=list(STATIC_PARAM_NAMES))
     logliks = static_logliks(x, xmin)
 
     nonstat = {}
+    # fi indexes the full ns.FAMILIES so each family keeps the seed it had before exclusions
     for fi, family in enumerate(ns.FAMILIES):
+        if family in EXCLUDED_FAMILIES:
+            continue
         print(f"[{group}] nonstationary {family} (R={task['r_boot_ns']})", flush=True)
         static_params = {}
         if family in params.index:
@@ -496,6 +506,8 @@ def run_fit_mtbs_dataset(classification="EVT", grouping=None, min_fire_size=None
                      "static_R_boot": r_boot_static, "timevary_R_boot": r_boot_ns, "random_seed": seed,
                      "prior_weight": cfg.get("prior_weight"), "ci_z": cfg.get("ci_z"),
                      "trend_unit_years": unit, "year_center": year_center,
+                     "static_families": sorted(STATIC_PARAM_NAMES),
+                     "nonstationary_families": [f for f in ns.FAMILIES if f not in EXCLUDED_FAMILIES],
                      "nonstationary_config": ns.load_nonstationary_config()},
         "n_fires_fit": int(len(df)),
         "groups_fit": groups_info,
@@ -507,6 +519,7 @@ def run_fit_mtbs_dataset(classification="EVT", grouping=None, min_fire_size=None
             "of the group.",
             "Static *_excess families carry HANDOFF 4d (fit/score mismatch); their static likelihoods are "
             "unfairly low.",
+            "stretched_exponential is not fit: it is the Weibull with beta = k and lambda = 1/lambda_W.",
         ],
     }
     if save_output:
